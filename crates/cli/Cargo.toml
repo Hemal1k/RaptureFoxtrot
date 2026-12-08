@@ -1,0 +1,20 @@
+[package]
+name = "foxtrot-cli"
+description = "Command-line control for the Rapture FOXTROT keyboard"
+edition.workspace = true
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "foxtrot"
+path = "src/main.rs"
+
+[dependencies]
+foxtrot-core = { workspace = true }
+hidapi = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

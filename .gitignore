@@ -1,0 +1,10 @@
+/target/
+/releases/
+# local only, not part of the published project: research material (incl. the vendor's original software,
+# which may not be redistributed), working notes and the history of the private versions 1.x
+/research/
+/tools/re/
+/STATUS.md
+/CHANGELOG.md
+/docs/decisions.md
+/docs/plan-native-gui.md
