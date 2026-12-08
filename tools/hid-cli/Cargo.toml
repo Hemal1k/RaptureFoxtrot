@@ -1,0 +1,9 @@
+[package]
+name = "hid-cli"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hidapi.workspace = true
+anyhow.workspace = true
