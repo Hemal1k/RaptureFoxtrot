@@ -98,7 +98,7 @@ Source: "..\assets\ThirdPartyNotices.txt"; DestDir: "{app}"; Flags: ignoreversio
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "{cm:AutoStart}"; Flags: unchecked
+Name: "autostart"; Description: "{cm:AutoStart}"
 ; the app's UI language (written to settings.toml); preselected: the current setting, else the installer's language
 Name: "langcs"; Description: "Čeština"; GroupDescription: "{cm:AppLanguage}"; Flags: exclusive
 Name: "langen"; Description: "English"; GroupDescription: "{cm:AppLanguage}"; Flags: exclusive unchecked
@@ -108,13 +108,17 @@ Name: "{autoprograms}\Rapture Foxtrot"; Filename: "{app}\foxtrot-gui.exe"
 Name: "{autodesktop}\Rapture Foxtrot"; Filename: "{app}\foxtrot-gui.exe"; Tasks: desktopicon
 
 [Registry]
-; the same value the app's "Start with Windows" setting writes (crates/daemon/src/autostart.rs); for all users in
-; HKLM (the app shows it as on, and only an administrator can remove it)
-Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Rapture Foxtrot"; ValueData: """{app}\foxtrotd.exe"""; Flags: uninsdeletevalue; Tasks: autostart
+; the start at login is written by foxtrotd.exe itself ([Run] below), like the app's own setting; here only removed with
+; the app (HKLM: the all-users entry of 2.0)
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Rapture Foxtrot"; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Rapture Foxtrot"; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Rapture Foxtrot"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
+; the installed program writes (or removes) its start at login for the user who installs, as HeMiDock does: the setup
+; process itself never writes a Run key. A silent installation leaves it as it is.
+Filename: "{app}\foxtrotd.exe"; Parameters: "--autostart on"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: autostart; Check: not WizardSilent
+Filename: "{app}\foxtrotd.exe"; Parameters: "--autostart off"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: not autostart; Check: not WizardSilent
 Filename: "{app}\foxtrot-gui.exe"; Description: "{cm:LaunchAfter}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
@@ -298,12 +302,26 @@ end;
 var
   LanguagePreset: Boolean;
 
+{ the start at login is on now: the Run value is there and not switched off in Task Manager (the first byte odd) }
+function AutostartIsOn: Boolean;
+var
+  Approved: AnsiString;
+begin
+  Result := RegValueExists(HKCU, RunKey, 'Rapture Foxtrot') or RegValueExists(HKLM, RunKey, 'Rapture Foxtrot');
+  if Result and RegQueryBinaryValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run',
+    'Rapture Foxtrot', Approved) and (Length(Approved) > 0) then
+    Result := (Ord(Approved[1]) and 1) = 0;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 var
   Lang: String;
 begin
   if (CurPageID <> wpSelectTasks) or LanguagePreset or WizardSilent then Exit; { /TASKS decides when silent }
   LanguagePreset := True;
+  { over an earlier installation the box shows the start at login as it is now (a new one: ticked) }
+  if (RegKeyExists(HKLM, UninstallKey) or RegKeyExists(HKCU, UninstallKey)) and not AutostartIsOn then
+    WizardSelectTasks('!autostart');
   Lang := CurrentLanguage;
   if Lang = '' then Lang := ActiveLanguage;
   if Lang = 'cs' then WizardSelectTasks('langcs,!langen') else WizardSelectTasks('langen,!langcs');
@@ -336,6 +354,9 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  { the all-users entry 2.0 wrote in HKLM goes: from 2.1 on each user's own entry decides (written by foxtrotd.exe) }
+  if (CurStep = ssInstall) and IsAdminInstallMode and not WizardSilent then
+    RegDeleteValue(HKLM, RunKey, 'Rapture Foxtrot');
   if CurStep = ssPostInstall then
   begin
     ClearOldDir;

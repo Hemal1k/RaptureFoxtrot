@@ -43,10 +43,22 @@ struct Args {
     /// Log filter, e.g. `info` or `foxtrot_core=debug`.
     #[arg(long, default_value = "info")]
     log: String,
+    /// Turn the start at login on or off for this user, then exit. The
+    /// installer uses it, so the entry is written by the installed program
+    /// itself (as the app's own setting does), not by the setup process.
+    #[arg(long, value_parser = ["on", "off"])]
+    autostart: Option<String>,
 }
 
 fn main() {
     let args = Args::parse();
+    if let Some(v) = &args.autostart {
+        let code = match autostart::set(v == "on") {
+            Ok(()) => 0,
+            Err(_) => 1,
+        };
+        std::process::exit(code);
+    }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(&args.log))
         .with_writer(std::io::stderr)
