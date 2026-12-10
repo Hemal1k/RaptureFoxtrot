@@ -19,6 +19,11 @@ pub static MSGS: &[(&str, &str, &str)] = &[
         "Show the tray icon",
         "Ikona v oznamovací oblasti",
     ),
+    (
+        "bg.trayMono",
+        "One-colour icon",
+        "Jednobarevná ikona",
+    ),
     ("dialog.cancel", "Cancel", "Zrušit"),
     ("dialog.close", "Close", "Zavřít"),
     ("dialog.ok", "OK", "OK"),
