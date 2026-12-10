@@ -92,7 +92,10 @@ pub struct Settings {
     pub lights_off: LightsOff,
     /// Icon in the notification area (the daemon keeps running without it).
     pub tray_icon: bool,
-    /// Start the daemon when the user logs in (Windows: HKCU `Run` key).
+    /// One-colour tray icon (white on a dark taskbar, black on a light one)
+    /// instead of the orange app icon. Off by default.
+    pub tray_mono: bool,
+    /// Start the daemon when the user logs in (Windows: a Startup-folder shortcut).
     pub start_at_login: bool,
     /// UI language of the tray menu, `en` or `cs` (follows the GUI).
     pub language: String,
@@ -115,6 +118,7 @@ impl Default for Settings {
         Self {
             lights_off: LightsOff::default(),
             tray_icon: true,
+            tray_mono: false,
             start_at_login: false,
             language: "en".into(),
             backlight_hotkey: true,
@@ -267,11 +271,11 @@ mod tests {
         };
         assert_eq!(
             serde_json::to_string(&Request::SetSettings { settings }).unwrap(),
-            r#"{"req":"set_settings","settings":{"lights_off":{"display_off":true,"locked":false,"idle_minutes":20},"tray_icon":true,"start_at_login":false,"language":"en","backlight_hotkey":true,"auto_switch":false,"profile":""}}"#
+            r#"{"req":"set_settings","settings":{"lights_off":{"display_off":true,"locked":false,"idle_minutes":20},"tray_icon":true,"tray_mono":false,"start_at_login":false,"language":"en","backlight_hotkey":true,"auto_switch":false,"profile":""}}"#
         );
         // Older settings files without the newer fields still load.
         let old: Settings = serde_json::from_str(r#"{"lights_off":{"idle_minutes":5}}"#).unwrap();
-        assert!(old.tray_icon && old.lights_off.idle_minutes == 5);
+        assert!(old.tray_icon && !old.tray_mono && old.lights_off.idle_minutes == 5);
         let bad = Settings {
             language: "de".into(),
             ..Settings::default()

@@ -94,6 +94,9 @@ impl Control {
         if new.tray_icon != old.tray_icon {
             shell::set_tray_visible(new.tray_icon);
         }
+        if new.tray_mono != old.tray_mono {
+            shell::set_tray_mono(new.tray_mono);
+        }
         if new.backlight_hotkey != old.backlight_hotkey {
             shell::set_hotkey(new.backlight_hotkey);
         }

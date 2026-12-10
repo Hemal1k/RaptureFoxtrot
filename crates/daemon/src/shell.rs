@@ -36,6 +36,15 @@ pub fn set_tray_visible(visible: bool) {
 #[cfg(not(windows))]
 pub fn set_tray_visible(_visible: bool) {}
 
+/// Switch between the app icon and the one-colour icon (from any thread).
+#[cfg(windows)]
+pub fn set_tray_mono(mono: bool) {
+    win::post_mono(mono);
+}
+
+#[cfg(not(windows))]
+pub fn set_tray_mono(_mono: bool) {}
+
 /// Register or drop the backlight hotkey (from any thread).
 #[cfg(windows)]
 pub fn set_hotkey(on: bool) {
@@ -139,7 +148,7 @@ mod tests {
 #[cfg(windows)]
 mod win {
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
     use std::sync::{Arc, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
@@ -165,14 +174,14 @@ mod win {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CheckMenuRadioItem, CreateIconFromResourceEx, CreatePopupMenu,
-        CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyMenu,
+        CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyIcon, DestroyMenu,
         DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, HICON, HMENU, IsIconic, IsWindow,
         LR_DEFAULTCOLOR, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
         MSG, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterClassW, RegisterWindowMessageW,
         SW_RESTORE, SetForegroundWindow, SetMenuDefaultItem, ShowWindow, TPM_RETURNCMD,
         TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CLOSE, WM_HOTKEY, WM_LBUTTONUP, WM_MOUSEMOVE,
-        WM_NULL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_WTSSESSION_CHANGE, WNDCLASSW,
-        WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+        WM_NULL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_WTSSESSION_CHANGE,
+        WNDCLASSW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
     use windows_sys::core::GUID;
 
@@ -193,6 +202,8 @@ mod win {
     const ID_HIDE: usize = 7;
     /// `wParam` 1 = register the hotkey, 0 = drop it.
     const WM_SET_HOTKEY: u32 = WM_APP + 3;
+    /// `wParam` 1 = one-colour tray icon, 0 = the app icon.
+    const WM_SET_MONO: u32 = WM_APP + 4;
     const HOTKEY_ID: i32 = 1;
     /// Profile `i` of the menu has id `ID_PROFILE + i`.
     const ID_PROFILE: usize = 100;
@@ -201,10 +212,15 @@ mod win {
     /// Window class of the GUI (crates/gui/src/win.rs `CLASS`).
     const GUI_CLASS: &str = "RaptureFoxtrotWindow";
     const ICON_PNG: &[u8] = include_bytes!("../../../assets/icon-32.png");
+    /// The app icon's shape in one colour, for dark and light taskbars.
+    const ICON_WHITE_PNG: &[u8] = include_bytes!("../../../assets/tray-white-32.png");
+    const ICON_BLACK_PNG: &[u8] = include_bytes!("../../../assets/tray-black-32.png");
 
     static CONTROL: OnceLock<Arc<Control>> = OnceLock::new();
     static HWND_MAIN: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
     static ICON: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
+    /// The one-colour icon is shown (setting `tray_mono`).
+    static MONO: AtomicBool = AtomicBool::new(false);
     /// Tooltip last given to the icon; refreshed when the mouse is over it.
     static TIP: Mutex<String> = Mutex::new(String::new());
     /// Sent to every top-level window when Explorer restarts.
@@ -219,6 +235,78 @@ mod win {
         if !hwnd.is_null() {
             // SAFETY: posting a message to our own window; no pointers passed.
             unsafe { PostMessageW(hwnd, WM_SET_TRAY, usize::from(visible), 0) };
+        }
+    }
+
+    pub fn post_mono(mono: bool) {
+        let hwnd = HWND_MAIN.load(Ordering::Acquire);
+        if !hwnd.is_null() {
+            // SAFETY: posting a message to our own window; no pointers passed.
+            unsafe { PostMessageW(hwnd, WM_SET_MONO, usize::from(mono), 0) };
+        }
+    }
+
+    /// Windows "system mode" (taskbar, Start): `SystemUsesLightTheme` = 0 means dark.
+    fn taskbar_dark() -> bool {
+        let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        let name = wide("SystemUsesLightTheme");
+        let mut value: u32 = 0;
+        let mut size = size_of::<u32>() as u32;
+        // SAFETY: NUL-terminated locals; `value` is a live u32 of `size` bytes.
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&raw mut value).cast(),
+                &mut size,
+            )
+        };
+        rc != 0 || value == 0
+    }
+
+    /// Load the icon for the current setting and taskbar mode, show it if the
+    /// tray icon is there, and free the one it replaces.
+    fn load_icon(hwnd: HWND, update: bool) {
+        let png = if !MONO.load(Ordering::Relaxed) {
+            ICON_PNG
+        } else if taskbar_dark() {
+            ICON_WHITE_PNG
+        } else {
+            ICON_BLACK_PNG
+        };
+        // SAFETY: `png` is static PNG data of the given length (PNG-compressed
+        // icon data is accepted since Windows Vista); the old icon is no
+        // longer used by the shell after NIM_MODIFY and is ours to destroy.
+        unsafe {
+            let icon = CreateIconFromResourceEx(
+                png.as_ptr(),
+                png.len() as u32,
+                1,
+                0x0003_0000,
+                0,
+                0,
+                LR_DEFAULTCOLOR,
+            );
+            if icon.is_null() {
+                tracing::warn!("cannot load the tray icon image");
+                return;
+            }
+            let old = ICON.swap(icon, Ordering::Relaxed);
+            if update {
+                let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
+                nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
+                nid.hWnd = hwnd;
+                nid.uID = 1;
+                nid.uFlags = NIF_ICON;
+                nid.hIcon = icon as HICON;
+                Shell_NotifyIconW(NIM_MODIFY, &nid);
+            }
+            if !old.is_null() {
+                DestroyIcon(old as HICON);
+            }
         }
     }
 
@@ -264,6 +352,7 @@ mod win {
     pub fn run(control: Arc<Control>) -> Result<(), String> {
         let tray = control.settings().tray_icon;
         let hot = control.settings().backlight_hotkey;
+        MONO.store(control.settings().tray_mono, Ordering::Relaxed);
         let _ = CONTROL.set(control);
         let class = wide("FoxtrotdShell");
         // SAFETY: plain Win32 calls. `class` outlives the window (this
@@ -319,20 +408,7 @@ mod win {
             if WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) == 0 {
                 tracing::warn!("lock notifications unavailable");
             }
-            // PNG-compressed icon data is accepted since Windows Vista.
-            let icon = CreateIconFromResourceEx(
-                ICON_PNG.as_ptr(),
-                ICON_PNG.len() as u32,
-                1,
-                0x0003_0000,
-                0,
-                0,
-                LR_DEFAULTCOLOR,
-            );
-            if icon.is_null() {
-                tracing::warn!("cannot load the tray icon image");
-            }
-            ICON.store(icon, Ordering::Relaxed);
+            load_icon(hwnd, false);
             if tray {
                 tray_icon(hwnd, true);
             }
@@ -661,6 +737,26 @@ mod win {
         }
     }
 
+    /// `lParam` of WM_SETTINGCHANGE names "ImmersiveColorSet" (light / dark mode).
+    fn is_color_set(lp: LPARAM) -> bool {
+        if lp == 0 {
+            return false;
+        }
+        let want: Vec<u16> = "ImmersiveColorSet".encode_utf16().collect();
+        // SAFETY: a non-null lParam of WM_SETTINGCHANGE is a NUL-terminated
+        // string valid for the call; at most want.len() + 1 units are read,
+        // stopping at the first NUL.
+        unsafe {
+            let p = lp as *const u16;
+            for (i, &w) in want.iter().enumerate() {
+                if *p.add(i) != w {
+                    return false;
+                }
+            }
+            *p.add(want.len()) == 0
+        }
+    }
+
     /// `GUID` has no `PartialEq` in windows-sys.
     fn same_guid(a: &GUID, b: &GUID) -> bool {
         (a.data1, a.data2, a.data3, a.data4) == (b.data1, b.data2, b.data3, b.data4)
@@ -703,6 +799,16 @@ mod win {
             }
             WM_SET_HOTKEY => {
                 hotkey(hwnd, wp != 0);
+                0
+            }
+            WM_SET_MONO => {
+                MONO.store(wp != 0, Ordering::Relaxed);
+                load_icon(hwnd, true);
+                0
+            }
+            // the light / dark mode of Windows changed: the one-colour icon follows the taskbar
+            WM_SETTINGCHANGE if MONO.load(Ordering::Relaxed) && is_color_set(lp) => {
+                load_icon(hwnd, true);
                 0
             }
             WM_SET_TRAY => {
