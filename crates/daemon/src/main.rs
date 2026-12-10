@@ -104,6 +104,7 @@ fn run(args: Args) -> Result<()> {
     if Client::connect().is_ok() {
         bail!("another foxtrotd is already running");
     }
+    autostart::take_over();
     let store = Store::open(store::resolve_root(args.data_dir)?)?;
     let config = store.config()?;
     store.ensure_default(&config.default_profile)?;
