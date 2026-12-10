@@ -275,7 +275,12 @@ fn links(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         (t("links.issue"), format!("{REPO}/issues")),
         (t("links.license"), format!("{REPO}/blob/main/LICENSE")),
     ];
-    let per_row = if w >= 4.0 * 110.0 + 3.0 * 8.0 { 4 } else { 2 };
+    // four in a row only when every label fits whole (Czech labels are longer)
+    let widest = items
+        .iter()
+        .map(|(label, _)| ui.button_w(label, false))
+        .fold(0.0, f32::max);
+    let per_row = if w >= 4.0 * widest + 3.0 * 8.0 { 4 } else { 2 };
     let bw = (w - (per_row - 1) as f32 * 8.0) / per_row as f32;
     let mut bottom = y;
     for (i, (label, url)) in items.iter().enumerate() {

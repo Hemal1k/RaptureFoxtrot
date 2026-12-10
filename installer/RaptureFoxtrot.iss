@@ -108,18 +108,23 @@ Name: "{autoprograms}\Rapture Foxtrot"; Filename: "{app}\foxtrot-gui.exe"
 Name: "{autodesktop}\Rapture Foxtrot"; Filename: "{app}\foxtrot-gui.exe"; Tasks: desktopicon
 
 [Registry]
-; the start at login is written by foxtrotd.exe itself ([Run] below), like the app's own setting; here only removed with
-; the app (HKLM: the all-users entry of 2.0)
+; the start at login is a Startup shortcut made by foxtrotd.exe itself ([Run] below, [UninstallDelete]); nothing is
+; written to the registry. These lines only remove the Run values of older versions with the app (HKLM: 2.0 all users)
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Rapture Foxtrot"; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Rapture Foxtrot"; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Rapture Foxtrot"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"; ValueType: none; ValueName: "Rapture Foxtrot.lnk"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-; the installed program writes (or removes) its start at login for the user who installs, as HeMiDock does: the setup
-; process itself never writes a Run key. A silent installation leaves it as it is.
+; the installed program makes (or removes) its Startup shortcut for the user who installs, as HeMiDock does: the setup
+; process itself writes no start at login. A silent installation leaves it as it is.
 Filename: "{app}\foxtrotd.exe"; Parameters: "--autostart on"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: autostart; Check: not WizardSilent
 Filename: "{app}\foxtrotd.exe"; Parameters: "--autostart off"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: not autostart; Check: not WizardSilent
 Filename: "{app}\foxtrot-gui.exe"; Description: "{cm:LaunchAfter}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; the start at login of the user who uninstalls (crates/daemon/src/autostart.rs)
+Type: files; Name: "{userstartup}\Rapture Foxtrot.lnk"
 
 [UninstallRun]
 ; the service lights the keyboard again before it ends (Shutdown), then anything left is ended
@@ -228,15 +233,6 @@ begin
   StopRunning;
 end;
 
-{ a "start with Windows" entry still pointing into the old folder is pointed to the new one }
-procedure RepointRun(Root: Integer);
-var
-  V: String;
-begin
-  if RegQueryStringValue(Root, RunKey, 'Rapture Foxtrot', V) and (Pos(Uppercase(OldDir), Uppercase(V)) > 0) then
-    RegWriteStringValue(Root, RunKey, 'Rapture Foxtrot', '"' + ExpandConstant('{app}\foxtrotd.exe') + '"');
-end;
-
 { the program files of an older version installed in another folder go; nothing else there is touched }
 procedure ClearOldDir;
 begin
@@ -251,8 +247,7 @@ begin
   DeleteFile(OldDir + '\unins000.exe');
   DeleteFile(OldDir + '\unins000.dat');
   RemoveDir(OldDir); { only when empty }
-  RepointRun(HKCU);
-  if IsAdminInstallMode then RepointRun(HKLM);
+  { a start at login that pointed into the old folder is pointed here by foxtrotd at its next start (take_over) }
 end;
 
 { settings.toml of this user: the current place, else where an older version keeps it (the app moves it later) }
@@ -302,15 +297,25 @@ end;
 var
   LanguagePreset: Boolean;
 
-{ the start at login is on now: the Run value is there and not switched off in Task Manager (the first byte odd) }
-function AutostartIsOn: Boolean;
+{ a StartupApproved mark of Task Manager says on (none, or the first byte even) }
+function StartupOn(Approved, Name: String): Boolean;
 var
-  Approved: AnsiString;
+  Mark: AnsiString;
 begin
-  Result := RegValueExists(HKCU, RunKey, 'Rapture Foxtrot') or RegValueExists(HKLM, RunKey, 'Rapture Foxtrot');
-  if Result and RegQueryBinaryValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run',
-    'Rapture Foxtrot', Approved) and (Length(Approved) > 0) then
-    Result := (Ord(Approved[1]) and 1) = 0;
+  Result := True;
+  if RegQueryBinaryValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\' + Approved, Name, Mark)
+    and (Length(Mark) > 0) then
+    Result := (Ord(Mark[1]) and 1) = 0;
+end;
+
+{ the start at login is on now: the Startup shortcut (2.2), else the Run value of an older version }
+function AutostartIsOn: Boolean;
+begin
+  if FileExists(ExpandConstant('{userstartup}\Rapture Foxtrot.lnk')) then
+    Result := StartupOn('StartupFolder', 'Rapture Foxtrot.lnk')
+  else
+    Result := (RegValueExists(HKCU, RunKey, 'Rapture Foxtrot') and StartupOn('Run', 'Rapture Foxtrot'))
+      or RegValueExists(HKLM, RunKey, 'Rapture Foxtrot');
 end;
 
 procedure CurPageChanged(CurPageID: Integer);

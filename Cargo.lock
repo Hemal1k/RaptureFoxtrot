@@ -188,7 +188,7 @@ checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
 name = "foxtrot-cli"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "foxtrot-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "directories",
  "hidapi",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "foxtrot-daemon"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -226,12 +226,13 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "windows",
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "foxtrot-gui"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "foxtrot-core",
  "windows",
@@ -253,7 +254,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hid-cli"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "hidapi",
@@ -261,7 +262,7 @@ dependencies = [
 
 [[package]]
 name = "hid-enum"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "hidapi",
