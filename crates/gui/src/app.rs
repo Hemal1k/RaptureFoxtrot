@@ -1070,7 +1070,13 @@ impl App {
         }
         let pid = id("pill");
         ui.interact(pid, pill, true);
-        ui.tooltip(pid, pill, text);
+        let denied = bad
+            && self.status.as_ref().is_some_and(|s| {
+                s.last_error
+                    .as_deref()
+                    .is_some_and(|e| e.to_ascii_lowercase().contains("permission denied"))
+            });
+        ui.tooltip(pid, pill, if denied { t("status.denied") } else { text });
         rx = pill.x - 9.0;
         ui.line((rx, bar.y + 13.0), (rx, bar.bottom() - 13.0), 1.0, p.line);
         rx -= 9.0;

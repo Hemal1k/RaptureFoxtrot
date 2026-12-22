@@ -103,13 +103,18 @@ pub fn draw(app: &mut App, ui: &mut Ui, r: Rect) {
         c.card(ui, Some(page_bottom), |ui, x, y, w| {
             let mut y = heading(ui, x, y, w, t("bg.title"));
             // the one-colour icon is offered while the icon is shown, indented under it
-            let checks: [(&str, bool, u8, f32); 3] = [
+            let checks: [(&str, bool, u8, f32); 4] = [
                 ("bg.tray", s.tray_icon, 0, 0.0),
                 ("bg.trayMono", s.tray_mono, 2, 28.0),
                 ("bg.autostart", s.start_at_login, 1, 0.0),
+                ("bg.flash", s.flash_notifications, 3, 0.0),
             ];
             for (key, value, which, indent) in checks {
                 if which == 2 && !s.tray_icon {
+                    continue;
+                }
+                // the service sees notifications on Linux only
+                if which == 3 && cfg!(windows) {
                     continue;
                 }
                 let (hit, h) =
@@ -118,6 +123,7 @@ pub fn draw(app: &mut App, ui: &mut Ui, r: Rect) {
                     app.change_settings(|s| match which {
                         0 => s.tray_icon = v,
                         2 => s.tray_mono = v,
+                        3 => s.flash_notifications = v,
                         _ => s.start_at_login = v,
                     });
                 }

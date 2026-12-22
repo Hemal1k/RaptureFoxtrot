@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Rapture Foxtrot
+Comment=Lighting, keys, macros and profiles of the Rapture FOXTROT keyboard
+Comment[cs]=Podsvícení, klávesy, makra a profily klávesnice Rapture FOXTROT
+Exec=foxtrot-gui
+Icon=io.github.hemal1k.RaptureFoxtrot
+Categories=Settings;HardwareSettings;
+Keywords=keyboard;rgb;macro;klávesnice;podsvícení;
+StartupNotify=true

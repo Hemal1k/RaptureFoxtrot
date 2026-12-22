@@ -22,6 +22,10 @@ pub fn code() -> &'static str {
 
 /// The text of `key`; the key itself when it is missing (visible, not fatal).
 pub fn t(key: &str) -> &str {
+    #[cfg(target_os = "linux")]
+    if let Some((en, cs)) = linux(key) {
+        return if czech() { cs } else { en };
+    }
     match MSGS.binary_search_by(|(k, _, _)| (*k).cmp(key)) {
         Ok(i) => {
             let (_, en, cs) = MSGS[i];
@@ -29,6 +33,27 @@ pub fn t(key: &str) -> &str {
         }
         Err(_) => key,
     }
+}
+
+/// Texts that name something of Windows, for Linux.
+#[cfg(target_os = "linux")]
+fn linux(key: &str) -> Option<(&'static str, &'static str)> {
+    Some(match key {
+        "bg.hotkey" => (
+            "Win+F12 turns the backlight off / on",
+            "Win+F12 vypne / zapne podsvícení",
+        ),
+        "fnb.computer" => ("File manager", "Správce souborů"),
+        "fnb.search" => ("System search", "Hledání v systému"),
+        "fnb.osWin" => ("PC mode (Linux, Windows)", "Režim PC (Linux, Windows)"),
+        "fnb.winLock" => ("Win key lock", "Zámek klávesy Win"),
+        "keys.shortcuts" => ("System shortcuts", "Systémové zkratky"),
+        "lights.displayOff" => (
+            "when the system turns the display off",
+            "když systém vypne monitor",
+        ),
+        _ => return None,
+    })
 }
 
 /// `t(key)` with `{name}` placeholders filled.
@@ -59,9 +84,10 @@ pub fn os_czech() -> bool {
     matches!(lang & 0x3FF, 0x05 | 0x1B)
 }
 
+/// Czech for a Czech or Slovak desktop language, else English.
 #[cfg(not(windows))]
 pub fn os_czech() -> bool {
-    false
+    foxtrot_core::paths::unix_language() == "cs"
 }
 
 #[cfg(test)]

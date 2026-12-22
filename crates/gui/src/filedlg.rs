@@ -12,16 +12,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{HSTRING, Interface, PCWSTR};
 
-/// What the app asked to pick.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FileReq {
-    /// A profile file to import.
-    Import,
-    /// Where to export the named profile.
-    Export(String),
-    /// A program for the open profile's app list.
-    Exe,
-}
+pub use crate::data::FileReq;
 
 /// `filter`: shown name of the file type; `ext`: extension without the dot.
 pub fn open(owner: HWND, filter: &str, ext: &str) -> Option<PathBuf> {

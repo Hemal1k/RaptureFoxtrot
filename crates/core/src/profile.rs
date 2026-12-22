@@ -181,6 +181,22 @@ impl LightingCfg {
         l
     }
 
+    /// The same lighting in another colour, where the effect shows one colour.
+    pub fn with_colour(&self, new: Rgb) -> Self {
+        let mut l = self.clone();
+        if let Self::Effect {
+            effect,
+            colour,
+            colourful: false,
+            ..
+        } = &mut l
+            && effects::by_id(effect).is_some_and(|e| e.caps.has(effects::Caps::COLOUR))
+        {
+            *colour = new;
+        }
+        l
+    }
+
     /// Validate and translate into onboard writes. Nothing is sent here.
     pub fn writes(&self, layout: &Layout) -> Result<Vec<Write>> {
         match self {
@@ -414,6 +430,26 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn with_colour_changes_one_colour_effects_only() {
+        let red = Rgb::new(255, 0, 0);
+        let make = |effect: &str, colourful| LightingCfg::Effect {
+            effect: effect.into(),
+            colour: Rgb::new(0, 0, 255),
+            colourful,
+            brightness: 5,
+            speed: 3,
+            direction: None,
+        };
+        let colour = |l: &LightingCfg| match l.with_colour(red) {
+            LightingCfg::Effect { colour, .. } => colour,
+            LightingCfg::PerKey { base, .. } => base,
+        };
+        assert_eq!(colour(&make("static", false)), red);
+        assert_eq!(colour(&make("static", true)), Rgb::new(0, 0, 255));
+        assert_eq!(colour(&make("spectrum", false)), Rgb::new(0, 0, 255));
+    }
     use crate::device::{Foxtrot, Timing};
     use crate::io::MockIo;
 

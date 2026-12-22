@@ -15,8 +15,5 @@ pub fn os_language() -> &'static str {
 
 #[cfg(not(windows))]
 pub fn os_language() -> &'static str {
-    match std::env::var("LANG") {
-        Ok(l) if l.starts_with("cs") || l.starts_with("sk") => "cs",
-        _ => "en",
-    }
+    foxtrot_core::paths::unix_language()
 }

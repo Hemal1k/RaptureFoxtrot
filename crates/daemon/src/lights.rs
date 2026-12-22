@@ -25,6 +25,9 @@ pub struct Signals {
 
 impl Signals {
     pub fn now() -> Self {
+        // no event on Linux; reading the kernel's state is a few small files
+        #[cfg(target_os = "linux")]
+        DISPLAY_OFF.store(crate::linux::displays_off(), Ordering::Relaxed);
         Self {
             display_off: DISPLAY_OFF.load(Ordering::Relaxed),
             locked: LOCKED.load(Ordering::Relaxed),
@@ -65,9 +68,9 @@ fn idle_time() -> Option<Duration> {
     )))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn idle_time() -> Option<Duration> {
-    None
+    crate::idle::time()
 }
 
 #[cfg(test)]

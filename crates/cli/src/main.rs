@@ -68,6 +68,11 @@ enum Cmd {
     Resend,
     /// Daemon: list apps with a visible window.
     Apps,
+    /// Daemon: blink the keyboard (`make; foxtrot flash`); nothing is stored.
+    Flash {
+        /// `#rrggbb`; white without it.
+        colour: Option<String>,
+    },
     /// Daemon: stop it.
     Stop,
     /// Read the per-key colour bank.
@@ -134,17 +139,20 @@ enum Cmd {
     },
 }
 
-fn daemon_request(cmd: &Cmd) -> Option<Request> {
-    Some(match cmd {
+fn daemon_request(cmd: &Cmd) -> Result<Option<Request>> {
+    Ok(Some(match cmd {
         Cmd::Status => Request::Status,
         Cmd::Profiles => Request::ListProfiles,
         Cmd::Activate { name } => Request::Activate { name: name.clone() },
         Cmd::Auto => Request::Auto,
         Cmd::Resend => Request::Resend,
         Cmd::Apps => Request::RunningApps,
+        Cmd::Flash { colour } => Request::Flash {
+            colour: colour.as_deref().map(parse_rgb).transpose()?,
+        },
         Cmd::Stop => Request::Shutdown,
-        _ => return None,
-    })
+        _ => return Ok(None),
+    }))
 }
 
 fn print_response(r: Response) -> Result<()> {
@@ -218,7 +226,7 @@ fn main() {
 }
 
 fn run(cli: Cli) -> Result<()> {
-    if let Some(req) = daemon_request(&cli.cmd) {
+    if let Some(req) = daemon_request(&cli.cmd)? {
         let mut client = Client::connect()?;
         return print_response(client.call(&req)?);
     }
@@ -285,6 +293,7 @@ fn execute<IO: FeatureIo>(dev: &mut Foxtrot<IO>, layout: &Layout, cmd: Cmd) -> R
         | Cmd::Auto
         | Cmd::Resend
         | Cmd::Apps
+        | Cmd::Flash { .. }
         | Cmd::Stop => {}
         Cmd::ReadColours => {
             for (idx, c) in dev.read_colour_bank()? {

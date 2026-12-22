@@ -69,6 +69,12 @@ pub enum Request {
     SetSettings {
         settings: Settings,
     },
+    /// Blink the whole keyboard shortly (live mode, nothing is stored); white
+    /// without a colour. Not while the backlight is off.
+    Flash {
+        #[serde(default)]
+        colour: Option<Rgb>,
+    },
     Shutdown,
 }
 
@@ -101,6 +107,12 @@ pub struct Settings {
     pub language: String,
     /// Global hotkey Ctrl+Alt+F12 turns the backlight off and on.
     pub backlight_hotkey: bool,
+    /// One-colour effects take the desktop's accent colour (Linux).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub system_colour: bool,
+    /// Blink the keyboard when a notification arrives (Linux).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flash_notifications: bool,
     /// Switch profiles by the foreground app (off by default: the profile
     /// chosen by hand stays). Kept by the daemon; `SetSettings` cannot
     /// change it (`Activate` and `Auto` do).
@@ -122,6 +134,8 @@ impl Default for Settings {
             start_at_login: false,
             language: "en".into(),
             backlight_hotkey: true,
+            system_colour: false,
+            flash_notifications: false,
             auto_switch: false,
             profile: String::new(),
             legacy_music: false,
@@ -180,6 +194,9 @@ pub struct Status {
     /// The backlight is off because of a [`LightsOff`] rule.
     #[serde(default)]
     pub dark: bool,
+    /// The desktop's accent colour, if it has one (Linux).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<Rgb>,
 }
 
 /// Read one line of at most [`MAX_LINE`] bytes. `Ok(None)` = peer closed.

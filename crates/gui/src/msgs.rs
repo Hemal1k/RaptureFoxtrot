@@ -4,6 +4,11 @@
 pub static MSGS: &[(&str, &str, &str)] = &[
     ("bg.autostart", "Start at login", "Spustit po přihlášení"),
     (
+        "bg.flash",
+        "Blink the keyboard when a notification arrives",
+        "Bliknout klávesnicí při oznámení",
+    ),
+    (
         "bg.hotkey",
         "Ctrl+Alt+F12 turns the backlight off / on",
         "Ctrl+Alt+F12 vypne / zapne podsvícení",
@@ -78,6 +83,11 @@ pub static MSGS: &[(&str, &str, &str)] = &[
     ("editor.selectAll", "All", "Vše"),
     ("editor.selectNone", "None", "Nic"),
     ("editor.speed", "Speed", "Rychlost"),
+    (
+        "editor.systemColour",
+        "Accent colour of the system",
+        "Barva zvýraznění systému",
+    ),
     ("editor.undo", "Undo", "Zpět"),
     ("editor.unsaved", "Unsaved changes", "Neuložené změny"),
     ("editor.zones", "Select an area", "Vybrat oblast"),
@@ -407,6 +417,11 @@ pub static MSGS: &[(&str, &str, &str)] = &[
         "status.daemonDown",
         "Service not reachable",
         "Služba neodpovídá",
+    ),
+    (
+        "status.denied",
+        "The keyboard is there, but the system does not let the app open it. Run install.sh again and reconnect the keyboard.",
+        "Klávesnice je připojená, ale systém k ní aplikaci nepustil. Spusť znovu install.sh a klávesnici odpoj a připoj.",
     ),
     (
         "status.disconnected",

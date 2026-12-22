@@ -3,6 +3,17 @@
 use crate::i18n::{t, tf};
 use crate::theme::Color;
 
+/// What the app asked to pick.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileReq {
+    /// A profile file to import.
+    Import,
+    /// Where to export the named profile.
+    Export(String),
+    /// A program for the open profile's app list.
+    Exe,
+}
+
 /// Built-in Fn combinations, Windows mode, from the vendor user manual
 /// (RPT-GK98xxxx, 2025-07-16): key name (layout.toml), text key, hold 3 s.
 pub static FN_BUILTIN: &[(&str, &str, bool)] = &[

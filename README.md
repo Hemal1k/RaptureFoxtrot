@@ -1,10 +1,10 @@
 # <img src="assets/icon-64.png" width="40" height="40" alt=""> Rapture Foxtrot
 
-[![Latest release](https://img.shields.io/github/v/release/Hemal1k/RaptureFoxtrot?label=release)](https://github.com/Hemal1k/RaptureFoxtrot/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Hemal1k/RaptureFoxtrot/total)](https://github.com/Hemal1k/RaptureFoxtrot/releases) [![License: MIT](https://img.shields.io/github/license/Hemal1k/RaptureFoxtrot)](LICENSE) ![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4)
+[![Latest release](https://img.shields.io/github/v/release/Hemal1k/RaptureFoxtrot?label=release)](https://github.com/Hemal1k/RaptureFoxtrot/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Hemal1k/RaptureFoxtrot/total)](https://github.com/Hemal1k/RaptureFoxtrot/releases) [![License: MIT](https://img.shields.io/github/license/Hemal1k/RaptureFoxtrot)](LICENSE) ![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4) ![Linux](https://img.shields.io/badge/Linux-KDE%20Plasma%206-1D99F3)
 
 An unofficial, small and fast replacement for the configuration software of the **Rapture FOXTROT Wired** keyboard:
-lighting, key remapping, macros and profiles – in a native Windows app with a dark mode, and a background service that
-uses a few MB of memory.
+lighting, key remapping, macros and profiles – in a native app for Windows and Linux with a dark mode, and a small
+background service.
 
 **[Download](https://github.com/Hemal1k/RaptureFoxtrot/releases/latest)** · [Report a problem](https://github.com/Hemal1k/RaptureFoxtrot/issues)
 
@@ -22,6 +22,29 @@ uses a few MB of memory.
 | `RaptureFoxtrot-Setup.exe` | The installer – just for you (no administrator) or for all users (Program Files), x64, with a Start menu entry, an optional start at login and an uninstaller. |
 
 Windows 10 / 11, x64. Nothing else needs to be installed. The vendor software should not run at the same time.
+
+### Linux
+
+For KDE Plasma 6 on Wayland. There is no ready download yet; it is built from source.
+
+**Arch Linux, CachyOS and relatives** – a package for `pacman`:
+
+```
+git clone https://github.com/Hemal1k/RaptureFoxtrot
+cd RaptureFoxtrot/linux
+makepkg -si
+```
+
+**Other distributions** – needs [Rust](https://rustup.rs), a C compiler, `pkg-config` and GTK 4.12 or newer:
+
+```
+./install.sh              # build and install for the current user
+./install.sh --uninstall  # remove; profiles and settings stay
+```
+
+Both add a udev rule that lets you open the keyboard's configuration interface (not the one with the typed keys).
+Profiles and settings are in `~/.local/share/Rapture Foxtrot`. Switching profiles by app and the backlight shortcut
+need KDE.
 
 ## Compatible keyboards
 
@@ -43,7 +66,10 @@ Windows 10 / 11, x64. Nothing else needs to be installed. The vendor software sh
 - **Background service** (`foxtrotd`): keeps the lighting, switches profiles, turns the backlight off when the display
   goes off, the PC is locked or after a time without input, and back on with the next key press. Tray icon with a menu,
   global hotkey **Ctrl+Alt+F12** to turn the backlight off and on.
-- Czech and English, dark and light mode following Windows, Mica on Windows 11.
+- **On Linux also**: the lighting can follow the accent colour of the system, the keyboard can blink when a notification
+  arrives, and `foxtrot flash` blinks it from a script (`make; foxtrot flash`). The backlight shortcut is **Win+F12**
+  there (Ctrl+Alt+F12 switches consoles) and can be changed in System Settings.
+- Czech and English, dark and light mode following the system, Mica on Windows 11.
 
 Changes to a profile go to the keyboard when you press **Save**; the app's settings (language, tray icon, lights off, …)
 apply at once. Profiles and settings are in `%LocalAppData%\Rapture Foxtrot` (`config\`, `profiles\`). The app never
@@ -60,7 +86,7 @@ of this repository.
 
 ## Building
 
-Needs [Rust](https://rustup.rs) (stable, MSVC target) on Windows.
+Needs [Rust](https://rustup.rs) (stable; on Windows the MSVC target, on Linux also GTK 4.12 or newer).
 
 ```
 cargo build --release
@@ -81,7 +107,7 @@ and gets the files attached.
 |---|---|
 | `crates\core` | The protocol, access to the keyboard, profiles, effects, the key layout. |
 | `crates\daemon` | `foxtrotd`: tray icon, profile switching, lights off, the hotkey, IPC for the window. |
-| `crates\gui` | `foxtrot-gui`: the window (Win32 + Direct2D, immediate-mode UI), texts in two languages. |
+| `crates\gui` | `foxtrot-gui`: the window (Win32 + Direct2D, on Linux GTK 4 + Cairo; immediate-mode UI), texts in two languages. |
 | `crates\cli` | `foxtrot`: status, profiles, effects and diagnostics from the command line. |
 | `tools` | `hid-enum` and `hid-cli` (HID enumeration and raw reports), the icon generator. |
 | `installer` | The Inno Setup script. |

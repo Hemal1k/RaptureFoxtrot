@@ -8,6 +8,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow};
 use foxtrot_core::ipc::{Request, Response, Settings, Status};
 use foxtrot_core::layout::Layout;
+use foxtrot_core::profile::LightingCfg;
 
 use crate::lights::{self, Signals};
 use crate::store::Store;
@@ -100,7 +101,15 @@ impl Control {
         if new.backlight_hotkey != old.backlight_hotkey {
             shell::set_hotkey(new.backlight_hotkey);
         }
+        #[cfg(target_os = "linux")]
+        if new.flash_notifications != old.flash_notifications {
+            crate::linux::set_notifications(new.flash_notifications);
+        }
+        let recolour = new.system_colour != old.system_colour;
         *self.settings.lock().unwrap_or_else(|p| p.into_inner()) = new;
+        if recolour {
+            self.reapply();
+        }
         self.check_lights();
         Ok(())
     }
@@ -126,16 +135,54 @@ impl Control {
             .map_err(|_| anyhow!("keyboard worker stopped"))
     }
 
+    /// `l` in the desktop's accent colour, when that is switched on and known.
+    fn in_system_colour(&self, l: &LightingCfg) -> LightingCfg {
+        match self.status().accent {
+            Some(c) if self.settings().system_colour => l.with_colour(c),
+            _ => l.clone(),
+        }
+    }
+
+    /// The desktop's accent colour, now and when it changes.
+    #[cfg(target_os = "linux")]
+    pub fn set_accent(&self, accent: Option<foxtrot_core::Rgb>) {
+        let changed = std::mem::replace(&mut self.status().accent, accent) != accent;
+        if changed && self.settings().system_colour {
+            self.reapply();
+        }
+    }
+
+    /// Write the active profile again (equal areas are skipped by the worker).
+    fn reapply(&self) {
+        let (active, pinned) = {
+            let s = self.status();
+            (s.active_profile.clone(), s.pinned)
+        };
+        if let Some(name) = active
+            && let Err(e) = self.activate(&name, pinned, true)
+        {
+            tracing::warn!("cannot re-apply {name}: {e:#}");
+        }
+    }
+
+    /// Blink the keyboard, unless its backlight is off.
+    pub fn flash(&self, colour: Option<foxtrot_core::Rgb>) -> Result<()> {
+        if self.status().dark {
+            return Ok(());
+        }
+        self.send(Job::Flash {
+            keys: self.layout.lights().collect(),
+            colour: colour.unwrap_or(foxtrot_core::Rgb::new(255, 255, 255)),
+        })
+    }
+
     /// Load `name`, queue its writes (dark while a lights-off rule holds)
     /// and record it as active.
     pub fn activate(&self, name: &str, pinned: bool, debounce: bool) -> Result<()> {
         let profile = self.store.load(name)?;
         let dark = self.dark.lock().unwrap_or_else(|p| p.into_inner());
-        let lighting = if *dark {
-            profile.lighting.dark()
-        } else {
-            profile.lighting.clone()
-        };
+        let shown = self.in_system_colour(&profile.lighting);
+        let lighting = if *dark { shown.dark() } else { shown };
         let writes = lighting
             .writes(&self.layout)
             .and_then(|l| profile.writes_with(&self.layout, l))
@@ -322,11 +369,15 @@ impl Control {
                 names: crate::foreground::window_apps(),
             },
             Request::Preview { lighting } => {
-                let writes = lighting.writes(&self.layout)?;
+                let writes = self.in_system_colour(&lighting).writes(&self.layout)?;
                 self.send(Job::Apply {
                     writes,
                     debounce: true,
                 })?;
+                Response::Ok
+            }
+            Request::Flash { colour } => {
+                self.flash(colour)?;
                 Response::Ok
             }
             Request::ReadColours => {

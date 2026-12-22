@@ -50,6 +50,22 @@ pub fn profiles_dir(root: &Path) -> PathBuf {
     root.join("profiles")
 }
 
+/// UI language of a Unix desktop ("cs" or "en") from the locale variables, in
+/// the order gettext uses.
+#[cfg(unix)]
+pub fn unix_language() -> &'static str {
+    let set = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let l = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(set)
+        .unwrap_or_default();
+    if l.starts_with("cs") || l.starts_with("sk") {
+        "cs"
+    } else {
+        "en"
+    }
+}
+
 /// WebView2 data of the 1.x window (removed since 2.0).
 const OLD_WEBVIEW: &str = "webview";
 

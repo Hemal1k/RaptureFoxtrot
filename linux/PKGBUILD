@@ -1,0 +1,60 @@
+# Maintainer: Hemalik
+# Arch Linux and its relatives (CachyOS, EndeavourOS, Manjaro):
+#   cd linux && makepkg -si
+# FOXTROT_SRC=<folder> builds from a local git clone instead of GitHub.
+pkgname=rapture-foxtrot-git
+pkgver=2.3.0
+pkgrel=1
+pkgdesc='Unofficial configuration app for the Rapture FOXTROT Wired keyboard'
+arch=(x86_64)
+url=https://github.com/Hemal1k/RaptureFoxtrot
+license=(MIT)
+depends=(gtk4 hicolor-icon-theme)
+makedepends=(cargo git)
+provides=(rapture-foxtrot)
+conflicts=(rapture-foxtrot)
+options=(!lto !debug)
+install=rapture-foxtrot.install
+source=("rapture-foxtrot::git+${FOXTROT_SRC:-$url.git}")
+sha256sums=(SKIP)
+
+pkgver() {
+    cd rapture-foxtrot
+    printf '%s.r%s.g%s' "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" \
+        "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd rapture-foxtrot
+    export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-stable}
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+    cd rapture-foxtrot
+    export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-stable} CARGO_TARGET_DIR=target
+    cargo build --frozen --release -p foxtrot-daemon -p foxtrot-cli -p foxtrot-gui
+}
+
+check() {
+    cd rapture-foxtrot
+    export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-stable} CARGO_TARGET_DIR=target
+    cargo test --frozen --release -p foxtrot-core -p foxtrot-daemon -p foxtrot-gui
+}
+
+package() {
+    cd rapture-foxtrot
+    local id=io.github.hemal1k.RaptureFoxtrot lib=/usr/lib/rapture-foxtrot f s
+    for f in foxtrot foxtrotd foxtrot-gui; do
+        install -Dm755 "target/release/$f" "$pkgdir$lib/$f"
+    done
+    install -d "$pkgdir/usr/bin"
+    ln -s "$lib/foxtrot" "$pkgdir/usr/bin/foxtrot"
+    ln -s "$lib/foxtrot-gui" "$pkgdir/usr/bin/foxtrot-gui"
+    install -Dm644 "linux/$id.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm644 linux/70-rapture-foxtrot.rules -t "$pkgdir/usr/lib/udev/rules.d"
+    for s in 16 24 32 48 64 128 256; do
+        install -Dm644 "assets/icon-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x$s/apps/$id.png"
+    done
+    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

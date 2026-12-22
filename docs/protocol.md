@@ -200,6 +200,9 @@ music visualiser (`0x432930`).
 Hardware results (2026-12-01, user visual confirmation):
 * All-red frames streamed for 40 s: keyboard red while streaming, back to the
   stored effect after streaming stopped → **not persisted** (RAM only).
+* The stored effect returns by itself about 5–7 s after the last frame or other command
+  (2026-12-22, readback; every command restarts that time), so a short blink ends with a
+  frame of the colours read before it.
 * LED walk (`foxtrot walk`): one white key over a dim background, all 99 keys
   lit in layout order, none missing or doubled → `light_index` mapping verified.
 * Throughput with vendor delays (5 ms / 2 ms): 16.6 fps. With all fast-path

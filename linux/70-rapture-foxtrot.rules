@@ -1,0 +1,8 @@
+# Rapture FOXTROT keyboard: the user at the screen may use its configuration
+# interface (USB interface 2). The interfaces that carry the typed keys stay
+# closed to programs.
+ACTION=="remove", GOTO="foxtrot_end"
+SUBSYSTEM!="hidraw", GOTO="foxtrot_end"
+ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="8005|8006", ENV{RAPTURE_FOXTROT}="1"
+ENV{RAPTURE_FOXTROT}=="1", ATTRS{bInterfaceNumber}=="02", TAG+="uaccess"
+LABEL="foxtrot_end"

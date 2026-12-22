@@ -24,8 +24,10 @@ pub fn start(control: Arc<Control>) {
     }
 }
 
-#[cfg(not(windows))]
-pub fn start(_control: Arc<Control>) {}
+#[cfg(target_os = "linux")]
+pub fn start(control: Arc<Control>) {
+    crate::linux::start(control);
+}
 
 /// Show or hide the tray icon (from any thread).
 #[cfg(windows)]
@@ -33,8 +35,10 @@ pub fn set_tray_visible(visible: bool) {
     win::post_tray(visible);
 }
 
-#[cfg(not(windows))]
-pub fn set_tray_visible(_visible: bool) {}
+#[cfg(target_os = "linux")]
+pub fn set_tray_visible(visible: bool) {
+    crate::tray::set_visible(visible);
+}
 
 /// Switch between the app icon and the one-colour icon (from any thread).
 #[cfg(windows)]
@@ -42,7 +46,8 @@ pub fn set_tray_mono(mono: bool) {
     win::post_mono(mono);
 }
 
-#[cfg(not(windows))]
+/// The icon looks at the settings itself (`crate::tray::check`).
+#[cfg(target_os = "linux")]
 pub fn set_tray_mono(_mono: bool) {}
 
 /// Register or drop the backlight hotkey (from any thread).
@@ -51,8 +56,8 @@ pub fn set_hotkey(on: bool) {
     win::post_hotkey(on);
 }
 
-#[cfg(not(windows))]
-pub fn set_hotkey(_on: bool) {}
+#[cfg(target_os = "linux")]
+pub use crate::linux::set_hotkey;
 
 /// Remove the icon before the process exits (otherwise it lingers until
 /// the mouse passes over it).
@@ -61,27 +66,30 @@ pub fn remove_tray() {
     win::remove_tray();
 }
 
-#[cfg(not(windows))]
-pub fn remove_tray() {}
-
-/// Tray menu texts (the GUI's language, `Settings::language`).
-struct Texts {
-    open: &'static str,
-    auto: &'static str,
-    resend: &'static str,
-    backlight_off: &'static str,
-    /// Submenu with the profiles: "<profile>: <active>".
-    profile: &'static str,
-    hide: &'static str,
-    quit: &'static str,
-    /// Shown greyed at the top of the menu and in the tooltip.
-    no_keyboard: &'static str,
-    /// Tooltip: "<profile> · <mode>".
-    tip_auto: &'static str,
-    tip_pinned: &'static str,
+#[cfg(target_os = "linux")]
+pub fn remove_tray() {
+    crate::tray::set_visible(false);
+    crate::linux::stop();
 }
 
-fn texts(language: &str) -> Texts {
+/// Tray menu texts (the GUI's language, `Settings::language`).
+pub struct Texts {
+    pub open: &'static str,
+    pub auto: &'static str,
+    pub resend: &'static str,
+    pub backlight_off: &'static str,
+    /// Submenu with the profiles: "<profile>: <active>".
+    pub profile: &'static str,
+    pub hide: &'static str,
+    pub quit: &'static str,
+    /// Shown greyed at the top of the menu and in the tooltip.
+    pub no_keyboard: &'static str,
+    /// Tooltip: "<profile> · <mode>".
+    pub tip_auto: &'static str,
+    pub tip_pinned: &'static str,
+}
+
+pub fn texts(language: &str) -> Texts {
     match language {
         "cs" => Texts {
             open: "Otevřít Rapture Foxtrot",
@@ -112,7 +120,7 @@ fn texts(language: &str) -> Texts {
 
 /// Tooltip of the tray icon: the app, then the active profile and how it was
 /// chosen, or that the keyboard is missing.
-fn tooltip(t: &Texts, connected: bool, active: Option<&str>, pinned: bool) -> String {
+pub fn tooltip(t: &Texts, connected: bool, active: Option<&str>, pinned: bool) -> String {
     const TITLE: &str = "Rapture Foxtrot";
     if !connected {
         return format!("{TITLE}\n{}", t.no_keyboard);

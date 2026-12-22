@@ -9,10 +9,16 @@
 mod autostart;
 mod control;
 mod foreground;
+#[cfg(target_os = "linux")]
+mod idle;
 mod lang;
 mod lights;
+#[cfg(target_os = "linux")]
+mod linux;
 mod shell;
 mod store;
+#[cfg(target_os = "linux")]
+mod tray;
 mod worker;
 
 use std::io::BufReader;
@@ -94,9 +100,26 @@ fn single_instance() -> Result<()> {
     Ok(())
 }
 
+/// One daemon per user session: a lock on a file, freed by the kernel with the
+/// process (however it ends).
 #[cfg(not(windows))]
 fn single_instance() -> Result<()> {
-    Ok(())
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return Ok(()); // the socket check stays
+    };
+    let file = std::fs::File::create(PathBuf::from(dir).join("foxtrot-v1.lock"))?;
+    match file.try_lock() {
+        Ok(()) => {
+            // open for the life of the process on purpose
+            std::mem::forget(file);
+            Ok(())
+        }
+        Err(std::fs::TryLockError::WouldBlock) => bail!("another foxtrotd is already running"),
+        Err(std::fs::TryLockError::Error(e)) => {
+            tracing::warn!("cannot lock the single-instance file: {e}");
+            Ok(())
+        }
+    }
 }
 
 fn run(args: Args) -> Result<()> {
@@ -118,6 +141,7 @@ fn run(args: Args) -> Result<()> {
         foreground_app: None,
         last_error: None,
         dark: false,
+        accent: None,
     }));
 
     let (jobs_tx, jobs_rx) = mpsc::channel();
@@ -163,6 +187,8 @@ fn run(args: Args) -> Result<()> {
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 lights_check.check_lights();
+                #[cfg(target_os = "linux")]
+                tray::check(&lights_check);
             }
         })?;
 

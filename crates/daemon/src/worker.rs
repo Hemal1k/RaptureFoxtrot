@@ -30,6 +30,11 @@ pub enum Job {
         debounce: bool,
     },
     ReadColours(ColoursReply),
+    /// Blink all these keys in one colour.
+    Flash {
+        keys: Vec<u8>,
+        colour: Rgb,
+    },
     /// Forget what lighting was applied, so the next apply rewrites it.
     ForgetLighting,
     Stop,
@@ -86,6 +91,7 @@ impl<IO: FeatureIo> Worker<IO> {
                     let r = self.read_colours();
                     let _ = reply.send(r);
                 }
+                Ok(Job::Flash { keys, colour }) => self.flash(&keys, colour),
                 Ok(Job::ForgetLighting) => profile::forget_lighting(&mut self.applied),
                 Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => {
                     if self.pending.is_some() {
@@ -126,7 +132,17 @@ impl<IO: FeatureIo> Worker<IO> {
             }
             Err(e) => {
                 tracing::debug!("keyboard not available: {e}");
-                self.set_status(|s| s.connected = false);
+                // found but not opened (no permission): the window tells it
+                let why = match e {
+                    foxtrot_core::Error::NotFound => None,
+                    e => Some(e.to_string()),
+                };
+                self.set_status(|s| {
+                    s.connected = false;
+                    if why.is_some() {
+                        s.last_error = why;
+                    }
+                });
                 false
             }
         }
@@ -205,6 +221,41 @@ impl<IO: FeatureIo> Worker<IO> {
         }
     }
 
+    /// Two short blinks made of live frames. They stay in the keyboard's RAM
+    /// (no flash wear). It returns to the stored effect by itself some seconds
+    /// after the last frame, so that one shows the colours from before.
+    fn flash(&mut self, keys: &[u8], colour: Rgb) {
+        if !self.ensure_device() {
+            return;
+        }
+        let Ok(before) = self.read_colours() else {
+            return;
+        };
+        let all = |c: Rgb| keys.iter().map(|k| (*k, c)).collect::<Vec<_>>();
+        let before: Vec<_> = before
+            .into_iter()
+            .filter(|(k, _)| keys.contains(k))
+            .collect();
+        for (frame, ms) in [
+            (all(colour), 180),
+            (all(Rgb::default()), 120),
+            (all(colour), 180),
+            (before, 0),
+        ] {
+            let end = Instant::now() + Duration::from_millis(ms);
+            loop {
+                let Some(dev) = self.dev.as_mut() else { return };
+                if let Err(e) = dev.direct_frame(&frame) {
+                    self.lost(&e);
+                    return;
+                }
+                if Instant::now() >= end {
+                    break;
+                }
+            }
+        }
+    }
+
     fn read_colours(&mut self) -> Result<Vec<(u8, Rgb)>, String> {
         if !self.ensure_device() {
             return Err("keyboard not connected".into());
@@ -259,6 +310,7 @@ mod tests {
             foreground_app: None,
             last_error: None,
             dark: false,
+            accent: None,
         }));
         // The mock is handed out once; the counter is read when the worker
         // drops it, through a wrapper that counts preambles.
@@ -299,6 +351,15 @@ mod tests {
             })
             .collect();
         assert_eq!(run(jobs, None), 1);
+    }
+
+    #[test]
+    fn a_flash_writes_no_stored_lighting() {
+        let jobs = vec![Job::Flash {
+            keys: vec![1, 2, 3],
+            colour: Rgb::new(255, 255, 255),
+        }];
+        assert_eq!(run(jobs, None), 0);
     }
 
     #[test]

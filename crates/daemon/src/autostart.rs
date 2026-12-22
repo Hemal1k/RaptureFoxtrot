@@ -232,23 +232,92 @@ mod imp {
     }
 }
 
-/// Linux (M7): an XDG autostart file would go here; not implemented yet.
+/// Linux: an XDG autostart entry `~/.config/autostart/<app>.desktop`, which the
+/// desktops list and can switch off (`Hidden=true`).
 #[cfg(not(windows))]
 mod imp {
-    use anyhow::{Result, bail};
+    use std::path::{Path, PathBuf};
+
+    use anyhow::{Context, Result};
+
+    const FILE: &str = "io.github.hemal1k.RaptureFoxtrot.Daemon.desktop";
+
+    fn file() -> Option<PathBuf> {
+        directories::BaseDirs::new().map(|b| b.config_dir().join("autostart").join(FILE))
+    }
+
+    /// The program path quoted for the `Exec` key.
+    fn quoted(exe: &Path) -> String {
+        let mut out = String::from("\"");
+        for c in exe.to_string_lossy().chars() {
+            match c {
+                // escaped for the quotes, and the backslash once more for the
+                // value itself
+                '"' | '`' | '$' => out.extend(["\\\\", &c.to_string()]),
+                '\\' => out.push_str("\\\\\\\\"),
+                '%' => out.push_str("%%"),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    fn entry(exe: &Path) -> String {
+        format!(
+            "[Desktop Entry]\nType=Application\nName=Rapture Foxtrot\nComment=Keyboard lighting \
+             service\nExec={}\nIcon=io.github.hemal1k.RaptureFoxtrot\nNoDisplay=true\n\
+             X-KDE-autostart-phase=2\n",
+            quoted(exe)
+        )
+    }
+
+    fn is_on(text: &str) -> bool {
+        !text.lines().any(|l| {
+            matches!(
+                l.replace(' ', "").to_ascii_lowercase().as_str(),
+                "hidden=true" | "x-gnome-autostart-enabled=false"
+            )
+        })
+    }
 
     pub fn enabled() -> bool {
-        false
+        file()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .is_some_and(|t| is_on(&t))
     }
 
     pub fn set(on: bool) -> Result<()> {
+        let file = file().context("no home folder")?;
         if on {
-            bail!("start at login is not implemented on this platform yet");
+            let exe = std::env::current_exe().context("cannot locate foxtrotd")?;
+            if let Some(d) = file.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            std::fs::write(&file, entry(&exe))
+                .with_context(|| format!("cannot write {}", file.display()))?;
+        } else if let Err(e) = std::fs::remove_file(&file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(e).with_context(|| format!("cannot remove {}", file.display()));
         }
         Ok(())
     }
 
     pub fn take_over() {}
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn entry_is_quoted_and_read_back() {
+            let e = entry(Path::new("/home/a b/$x/foxtrotd"));
+            assert!(e.contains("Exec=\"/home/a b/\\\\$x/foxtrotd\"\n"), "{e}");
+            assert!(is_on(&e));
+            assert!(!is_on(&format!("{e}Hidden=true\n")));
+        }
+    }
 }
 
 pub use imp::{enabled, set, take_over};

@@ -87,9 +87,13 @@ pub fn key_colours(app: &App) -> Vec<Color> {
             .iter()
             .map(|c| scale(*keys.get(&c.name).unwrap_or(base), *brightness, mb))
             .collect(),
-        l @ LightingCfg::Effect { .. } => {
-            simulate::simulate(l, current_caps(app), &board.pos, app.now_ms(), mb)
-        }
+        l @ LightingCfg::Effect { .. } => simulate::simulate(
+            &in_system_colour(app, l),
+            current_caps(app),
+            &board.pos,
+            app.now_ms(),
+            mb,
+        ),
     }
 }
 
@@ -138,6 +142,16 @@ pub fn draw(app: &mut App, ui: &mut Ui, r: Rect) {
     let (panel, stage) = r.split_right(PANEL_W, 0.0);
     draw_stage(app, ui, stage, true);
     draw_panel(app, ui, panel);
+}
+
+/// The desktop's accent colour while the service lights in it.
+fn system_colour(app: &App) -> Option<foxtrot_core::Rgb> {
+    let on = app.shown_settings().is_some_and(|s| s.system_colour);
+    app.status.as_ref().and_then(|s| s.accent).filter(|_| on)
+}
+
+fn in_system_colour(app: &App, l: &LightingCfg) -> LightingCfg {
+    system_colour(app).map_or_else(|| l.clone(), |c| l.with_colour(c))
 }
 
 /// The keyboard on its stage; `lighting_tab` makes it selectable in the
@@ -352,6 +366,8 @@ fn draw_panel(app: &mut App, ui: &mut Ui, r: Rect) {
             direction,
             ..
         }) => {
+            let system = system_colour(app);
+            let colour = system.unwrap_or(colour);
             y = heading(ui, x, y, w, t("editor.effect"));
             // tiles share what the rest of the panel leaves free (measured
             // on the previous frame), so the panel fits without scrolling
@@ -368,6 +384,10 @@ fn draw_panel(app: &mut App, ui: &mut Ui, r: Rect) {
                 let (pick, h) = palette(ui, "fx", x, y, w, rgb_color(colour), !colourful, false);
                 if let Some(c) = pick {
                     let rgb = color_rgb(c);
+                    // a colour picked by hand ends following the desktop
+                    if system.is_some() {
+                        app.change_settings(|s| s.system_colour = false);
+                    }
                     app.edit("colour", |p| {
                         if let LightingCfg::Effect { colour, .. } = &mut p.lighting {
                             *colour = rgb;
@@ -375,6 +395,19 @@ fn draw_panel(app: &mut App, ui: &mut Ui, r: Rect) {
                     });
                 }
                 y += h + 10.0;
+                // only where the desktop has an accent colour (Linux)
+                if app.status.as_ref().is_some_and(|s| s.accent.is_some()) {
+                    if let Some(v) = ui.check(
+                        id("systemColour"),
+                        Rect::new(x, y, w, 22.0),
+                        t("editor.systemColour"),
+                        system.is_some(),
+                        !colourful,
+                    ) {
+                        app.change_settings(|s| s.system_colour = v);
+                    }
+                    y += 22.0 + 6.0;
+                }
                 if let Some(v) = ui.check(
                     id("colourful"),
                     Rect::new(x, y, w, 22.0),

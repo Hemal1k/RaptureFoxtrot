@@ -7,15 +7,19 @@
 // Widgets take position and size as plain numbers (x, y, w …).
 #![allow(clippy::too_many_arguments)]
 
-#[cfg(not(windows))]
-compile_error!("foxtrot-gui is a Windows program");
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!("foxtrot-gui runs on Windows and Linux");
 
 mod app;
 mod backend;
+#[cfg_attr(target_os = "linux", path = "linux/clip.rs")]
 mod clip;
+mod cmd;
 mod data;
+#[cfg_attr(target_os = "linux", path = "linux/filedlg.rs")]
 mod filedlg;
 mod geom;
+#[cfg_attr(target_os = "linux", path = "linux/gfx.rs")]
 mod gfx;
 mod hid;
 mod i18n;
@@ -27,8 +31,10 @@ mod simulate;
 mod svgpath;
 mod theme;
 mod ui;
+#[cfg_attr(target_os = "linux", path = "linux/win.rs")]
 mod win;
 
+#[cfg(windows)]
 fn main() {
     // one window: a second start brings the open one to the front
     if win::focus_existing() {
@@ -57,4 +63,9 @@ fn main() {
         }
         std::process::exit(1);
     }
+}
+
+#[cfg(target_os = "linux")]
+fn main() {
+    win::run();
 }

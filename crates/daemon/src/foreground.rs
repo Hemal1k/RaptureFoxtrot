@@ -111,14 +111,5 @@ pub fn window_apps() -> Vec<String> {
     names
 }
 
-/// Not implemented yet on this platform (Linux: milestone M7). Returning
-/// `None` keeps the default profile active instead of guessing.
-#[cfg(not(windows))]
-pub fn foreground_exe() -> Option<String> {
-    None
-}
-
-#[cfg(not(windows))]
-pub fn window_apps() -> Vec<String> {
-    Vec::new()
-}
+#[cfg(target_os = "linux")]
+pub use crate::linux::{foreground_exe, window_apps};

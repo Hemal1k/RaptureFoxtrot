@@ -3,9 +3,12 @@
 fn main() {
     println!("cargo:rerun-if-changed=../../assets/rapture.ico");
     println!("cargo:rerun-if-changed=build.rs");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return;
-    }
+    #[cfg(windows)]
+    resources();
+}
+
+#[cfg(windows)]
+fn resources() {
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
     let mut res = winresource::WindowsResource::new();
     res.set_icon("../../assets/rapture.ico")

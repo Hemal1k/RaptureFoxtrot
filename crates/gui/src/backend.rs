@@ -46,6 +46,7 @@ pub struct Reply {
     pub result: Result<Response, String>,
 }
 
+#[cfg(windows)]
 pub const WM_BACKEND: u32 = 0x8000 + 1; // WM_APP + 1
 
 pub struct Backend {
@@ -114,7 +115,7 @@ fn daemon_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate the app: {e}"))?;
     let path = exe
         .parent()
-        .map(|d| d.join("foxtrotd.exe"))
+        .map(|d| d.join(format!("foxtrotd{}", std::env::consts::EXE_SUFFIX)))
         .ok_or("cannot locate the app directory")?;
     if path.is_file() {
         Ok(path)
@@ -130,10 +131,17 @@ fn connect_after_spawn() -> Result<Client, String> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    // its own process group: Ctrl+C in a terminal ends the window only
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
     }
     // not waited for: the daemon outlives the window by design
     cmd.spawn()

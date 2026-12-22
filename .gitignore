@@ -8,3 +8,9 @@
 /CHANGELOG.md
 /docs/decisions.md
 /docs/plan-native-gui.md
+
+# makepkg
+/linux/rapture-foxtrot/
+/linux/src/
+/linux/pkg/
+/linux/*.pkg.tar.*
