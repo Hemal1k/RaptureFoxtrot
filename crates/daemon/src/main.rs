@@ -50,14 +50,42 @@ struct Args {
     /// else the user config directory).
     #[arg(long)]
     data_dir: Option<PathBuf>,
-    /// Log filter, e.g. `info` or `foxtrot_core=debug`.
-    #[arg(long, default_value = "info")]
+    /// Log filter. Only problems are logged by default; `info` or `debug`
+    /// tell what the service does (to look for a fault).
+    #[arg(long, default_value = "warn")]
     log: String,
     /// Turn the start at login on or off for this user, then exit. The
     /// installer uses it, so the entry is written by the installed program
     /// itself (as the app's own setting does), not by the setup process.
     #[arg(long, value_parser = ["on", "off"])]
     autostart: Option<String>,
+}
+
+/// The log goes to stderr (on Linux the system journal keeps it) without the
+/// user's name: the home folder is written as `~`.
+struct LogOut;
+
+impl std::io::Write for LogOut {
+    // one call per message (`tracing_subscriber` formats it first)
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let line = String::from_utf8_lossy(buf);
+        let home = std::env::home_dir().unwrap_or_default();
+        std::io::stderr().write_all(without_home(&line, &home.to_string_lossy()).as_bytes())?;
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::stderr().flush()
+    }
+}
+
+fn without_home(line: &str, home: &str) -> String {
+    // "/" or nothing is no home folder
+    if home.len() < 2 {
+        return line.to_owned();
+    }
+    line.replace(home, "~")
+        // paths printed with {:?} on Windows
+        .replace(&home.replace('\\', "\\\\"), "~")
 }
 
 fn main() {
@@ -71,7 +99,7 @@ fn main() {
     }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(&args.log))
-        .with_writer(std::io::stderr)
+        .with_writer(|| LogOut)
         .init();
     if let Err(e) = run(args) {
         tracing::error!("{e:#}");
@@ -261,5 +289,22 @@ fn serve(control: &Control, stream: interprocess::local_socket::Stream) {
             tracing::debug!("client write: {e}");
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_home;
+
+    #[test]
+    fn the_log_does_not_name_the_user() {
+        assert_eq!(
+            without_home("data=/home/x/.local", "/home/x"),
+            "data=~/.local"
+        );
+        assert_eq!(without_home(r"C:\Users\x\a", r"C:\Users\x"), r"~\a");
+        assert_eq!(without_home(r"C:\\Users\\x\\a", r"C:\Users\x"), r"~\\a");
+        assert_eq!(without_home("/a/b", "/"), "/a/b");
+        assert_eq!(without_home("/a/b", ""), "/a/b");
     }
 }
