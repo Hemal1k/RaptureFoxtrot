@@ -23,3 +23,7 @@ serde_json = "1.0.154"
 interprocess = "2.4.11"
 directories = "6.0.0"
 windows-sys = "0.101.0"
+
+# no symbols in the programs (Linux keeps them inside the file: foxtrotd 10.8 MB instead of ~2 MB)
+[profile.release]
+strip = true
