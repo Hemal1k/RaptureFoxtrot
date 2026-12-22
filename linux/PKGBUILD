@@ -1,7 +1,7 @@
 # Maintainer: Hemalik
 # Arch Linux and its relatives (CachyOS, EndeavourOS, Manjaro):
 #   cd linux && makepkg -si
-# FOXTROT_SRC=<folder> builds from a local git clone instead of GitHub.
+# FOXTROT_SRC=file:///<folder> builds from a local git clone instead of GitHub.
 pkgname=rapture-foxtrot-git
 pkgver=2.3.0
 pkgrel=1
