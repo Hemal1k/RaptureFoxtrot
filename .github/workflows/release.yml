@@ -116,7 +116,7 @@ jobs:
           install -m 755 install.sh "$dir/"
           cp linux/70-rapture-foxtrot.rules linux/io.github.hemal1k.RaptureFoxtrot.desktop "$dir/linux/"
           cp assets/icon-16.png assets/icon-24.png assets/icon-32.png assets/icon-48.png assets/icon-64.png assets/icon-128.png assets/icon-256.png "$dir/assets/"
-          cp LICENSE README.md "$dir/"
+          cp LICENSE README.md assets/ThirdPartyNotices.txt "$dir/"
           tar -czf "releases/$dir.tar.gz" "$dir"
           ls -l releases
 

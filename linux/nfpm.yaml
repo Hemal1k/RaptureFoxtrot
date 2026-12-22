@@ -66,6 +66,8 @@ contents:
     dst: /usr/share/icons/hicolor/128x128/apps/io.github.hemal1k.RaptureFoxtrot.png
   - src: assets/icon-256.png
     dst: /usr/share/icons/hicolor/256x256/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/ThirdPartyNotices.txt
+    dst: /usr/share/doc/rapture-foxtrot/ThirdPartyNotices.txt
   - src: LICENSE
     dst: /usr/share/licenses/rapture-foxtrot/LICENSE
 

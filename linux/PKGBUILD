@@ -3,7 +3,7 @@
 #   cd linux && makepkg -si
 # FOXTROT_SRC=file:///<folder> builds from a local git clone instead of GitHub.
 pkgname=rapture-foxtrot-git
-pkgver=2.3.0
+pkgver=2.4.0
 pkgrel=1
 pkgdesc='Unofficial configuration app for the Rapture FOXTROT Wired keyboard'
 arch=(x86_64)
