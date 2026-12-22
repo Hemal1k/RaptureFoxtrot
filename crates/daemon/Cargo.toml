@@ -54,3 +54,5 @@ signal-hook = "0.4.6"
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
 zbus = "5.19.0"
+# X11 sessions: the window in front and the idle time (pure Rust, no C library)
+x11rb = { version = "0.13", features = ["screensaver"] }

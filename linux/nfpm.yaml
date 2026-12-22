@@ -1,0 +1,73 @@
+# The Linux packages (.deb, .rpm, Arch .pkg.tar.zst) from one description, built by nFPM in the release workflow:
+#   VERSION=2.4.0 nfpm package -f linux/nfpm.yaml -p deb -t releases/
+# Paths are from the repository root; the programs come from target/release (cargo build --release).
+name: rapture-foxtrot
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: 1
+section: utils
+priority: optional
+maintainer: Hemalik <52925492+Hemal1k@users.noreply.github.com>
+description: |
+  Unofficial configuration app for the Rapture FOXTROT Wired keyboard.
+  Lighting, key remapping, macros and profiles, with a small background service.
+homepage: https://github.com/Hemal1k/RaptureFoxtrot
+license: MIT
+
+depends:
+  - hicolor-icon-theme
+overrides:
+  deb:
+    depends:
+      - libgtk-4-1 (>= 4.12)
+      - hicolor-icon-theme
+  rpm:
+    depends:
+      - gtk4 >= 4.12
+      - hicolor-icon-theme
+  archlinux:
+    depends:
+      - gtk4
+      - hicolor-icon-theme
+
+contents:
+  - src: target/release/foxtrot
+    dst: /usr/lib/rapture-foxtrot/foxtrot
+    file_info: { mode: 0755 }
+  - src: target/release/foxtrotd
+    dst: /usr/lib/rapture-foxtrot/foxtrotd
+    file_info: { mode: 0755 }
+  - src: target/release/foxtrot-gui
+    dst: /usr/lib/rapture-foxtrot/foxtrot-gui
+    file_info: { mode: 0755 }
+  - src: /usr/lib/rapture-foxtrot/foxtrot
+    dst: /usr/bin/foxtrot
+    type: symlink
+  - src: /usr/lib/rapture-foxtrot/foxtrot-gui
+    dst: /usr/bin/foxtrot-gui
+    type: symlink
+  - src: linux/io.github.hemal1k.RaptureFoxtrot.desktop
+    dst: /usr/share/applications/io.github.hemal1k.RaptureFoxtrot.desktop
+  - src: linux/70-rapture-foxtrot.rules
+    dst: /usr/lib/udev/rules.d/70-rapture-foxtrot.rules
+  - src: assets/icon-16.png
+    dst: /usr/share/icons/hicolor/16x16/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/icon-24.png
+    dst: /usr/share/icons/hicolor/24x24/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/icon-32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/icon-48.png
+    dst: /usr/share/icons/hicolor/48x48/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/icon-64.png
+    dst: /usr/share/icons/hicolor/64x64/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/icon-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: assets/icon-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/io.github.hemal1k.RaptureFoxtrot.png
+  - src: LICENSE
+    dst: /usr/share/licenses/rapture-foxtrot/LICENSE
+
+scripts:
+  postinstall: linux/postinstall.sh

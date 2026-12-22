@@ -1,6 +1,6 @@
 # <img src="assets/icon-64.png" width="40" height="40" alt=""> Rapture Foxtrot
 
-[![Latest release](https://img.shields.io/github/v/release/Hemal1k/RaptureFoxtrot?label=release)](https://github.com/Hemal1k/RaptureFoxtrot/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Hemal1k/RaptureFoxtrot/total)](https://github.com/Hemal1k/RaptureFoxtrot/releases) [![License: MIT](https://img.shields.io/github/license/Hemal1k/RaptureFoxtrot)](LICENSE) ![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4) ![Linux](https://img.shields.io/badge/Linux-KDE%20Plasma%206-1D99F3)
+[![Latest release](https://img.shields.io/github/v/release/Hemal1k/RaptureFoxtrot?label=release)](https://github.com/Hemal1k/RaptureFoxtrot/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Hemal1k/RaptureFoxtrot/total)](https://github.com/Hemal1k/RaptureFoxtrot/releases) [![License: MIT](https://img.shields.io/github/license/Hemal1k/RaptureFoxtrot)](LICENSE) ![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4) ![Linux](https://img.shields.io/badge/Linux-x86--64-1D99F3)
 
 An unofficial, small and fast replacement for the configuration software of the **Rapture FOXTROT Wired** keyboard:
 lighting, key remapping, macros and profiles – in a native app for Windows and Linux with a dark mode, and a small
@@ -25,26 +25,28 @@ Windows 10 / 11, x64. Nothing else needs to be installed. The vendor software sh
 
 ### Linux
 
-For KDE Plasma 6 on Wayland. There is no ready download yet; it is built from source.
+Download the package for your distribution from the [latest release](https://github.com/Hemal1k/RaptureFoxtrot/releases/latest)
+(x86-64, needs GTK 4.12 or newer):
 
-**Arch Linux, CachyOS and relatives** – a package for `pacman`:
+| Distribution | File | Install |
+|---|---|---|
+| Ubuntu 24.04+, Linux Mint 22+, Debian 13+, Pop!_OS | `rapture-foxtrot_<version>_amd64.deb` | `sudo apt install ./rapture-foxtrot_*_amd64.deb` |
+| Fedora 40+, openSUSE Tumbleweed | `rapture-foxtrot-<version>-1.x86_64.rpm` | `sudo dnf install ./rapture-foxtrot-*.rpm` (openSUSE: `sudo zypper install`) |
+| Arch Linux, CachyOS, EndeavourOS, Manjaro | `rapture-foxtrot-<version>-1-x86_64.pkg.tar.zst` | `sudo pacman -U rapture-foxtrot-*.pkg.tar.zst` |
+| Any other | `rapture-foxtrot-<version>-linux-x86_64.tar.gz` | unpack, then `./install.sh` (for the current user; `./install.sh --uninstall` removes it) |
 
-```
-git clone https://github.com/Hemal1k/RaptureFoxtrot
-cd RaptureFoxtrot/linux
-makepkg -si
-```
+Each adds a udev rule that lets you open the keyboard's configuration interface (not the one with the typed keys).
+Profiles and settings are in `~/.local/share/Rapture Foxtrot`. From source: `cd linux && makepkg -si` on Arch, or
+`./install.sh` in a clone with [Rust](https://rustup.rs), a C compiler, `pkg-config` and the GTK 4 development files.
 
-**Other distributions** – needs [Rust](https://rustup.rs), a C compiler, `pkg-config` and GTK 4.12 or newer:
+| Desktop | Switch profiles by app | Backlight shortcut | Lights off when idle |
+|---|---|---|---|
+| KDE Plasma 6 | yes | yes (System Settings) | yes |
+| Hyprland, Sway | yes | through the desktop portal | yes |
+| Any desktop on X11 (Xfce, Cinnamon, MATE, …) | yes | – | yes |
+| GNOME 48+ (Wayland) | – | through the desktop portal | yes |
 
-```
-./install.sh              # build and install for the current user
-./install.sh --uninstall  # remove; profiles and settings stay
-```
-
-Both add a udev rule that lets you open the keyboard's configuration interface (not the one with the typed keys).
-Profiles and settings are in `~/.local/share/Rapture Foxtrot`. Switching profiles by app and the backlight shortcut
-need KDE.
+The tray icon needs a panel with StatusNotifierItem support (on GNOME the AppIndicator extension, which Ubuntu has).
 
 ## Compatible keyboards
 

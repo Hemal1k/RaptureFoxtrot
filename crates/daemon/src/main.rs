@@ -15,10 +15,14 @@ mod lang;
 mod lights;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod portal;
 mod shell;
 mod store;
 #[cfg(target_os = "linux")]
 mod tray;
+#[cfg(target_os = "linux")]
+mod wm;
 mod worker;
 
 use std::io::BufReader;

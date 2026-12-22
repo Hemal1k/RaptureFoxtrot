@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installs Rapture Foxtrot for the current user on Linux (KDE Plasma, Wayland):
-#   ./install.sh              build and install
+# Installs Rapture Foxtrot for the current user on Linux:
+#   ./install.sh              install (the ready programs of the download, or built from the source)
 #   ./install.sh --uninstall  remove the programs (profiles and settings stay)
 # Programs go to ~/.local/lib/rapture-foxtrot. Only the udev rule that lets the
 # user open the keyboard needs the administrator (asked for by pkexec).
-# Needs: Rust, a C compiler, pkg-config and GTK 4 (4.12 or newer).
+# Needs GTK 4 (4.12 or newer); to build from the source also Rust, a C compiler and pkg-config.
 set -eu
 cd "$(dirname "$0")"
 
@@ -41,19 +41,25 @@ if [ "${1:-}" = --uninstall ]; then
     exit 0
 fi
 
-# rustup without a default toolchain: take the first installed one
-if ! cargo --version >/dev/null 2>&1 && command -v rustup >/dev/null; then
-    RUSTUP_TOOLCHAIN=$(rustup toolchain list | sed -n '1{s/ .*//;p}')
-    export RUSTUP_TOOLCHAIN
+if [ -x bin/foxtrotd ] && [ -x bin/foxtrot ] && [ -x bin/foxtrot-gui ]; then
+    # the download with ready programs (rapture-foxtrot-<version>-linux-x86_64.tar.gz)
+    built=bin
+else
+    # rustup without a default toolchain: take the first installed one
+    if ! cargo --version >/dev/null 2>&1 && command -v rustup >/dev/null; then
+        RUSTUP_TOOLCHAIN=$(rustup toolchain list | sed -n '1{s/ .*//;p}')
+        export RUSTUP_TOOLCHAIN
+    fi
+    cargo build --release --locked -p foxtrot-daemon -p foxtrot-cli -p foxtrot-gui
+    built=target/release
 fi
-cargo build --release --locked -p foxtrot-daemon -p foxtrot-cli -p foxtrot-gui
 
 running=no
 if [ -x "$lib/foxtrot" ] && "$lib/foxtrot" status >/dev/null 2>&1; then running=yes; fi
 stop
 mkdir -p "$lib" "$bin" "$data/applications"
 for f in foxtrot foxtrotd foxtrot-gui; do
-    install -m 755 "target/release/$f" "$lib/$f"
+    install -m 755 "$built/$f" "$lib/$f"
 done
 ln -sf "$lib/foxtrot" "$bin/foxtrot"
 ln -sf "$lib/foxtrot-gui" "$bin/foxtrot-gui"

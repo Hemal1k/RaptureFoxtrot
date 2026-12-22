@@ -1,0 +1,4 @@
+# shell scripts and package files run on Linux: always LF
+*.sh text eol=lf
+linux/** text eol=lf
+linux/*.rules text eol=lf

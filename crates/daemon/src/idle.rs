@@ -26,7 +26,10 @@ fn set(v: Option<Option<Instant>>) {
 
 pub fn time() -> Option<Duration> {
     let since = *SINCE.lock().unwrap_or_else(|p| p.into_inner());
-    since.map(|s| s.map_or(Duration::ZERO, |t| t.elapsed()))
+    // no ext-idle-notify (X11, GNOME): asked when the lights rules look
+    since
+        .map(|s| s.map_or(Duration::ZERO, |t| t.elapsed()))
+        .or_else(crate::wm::idle_fallback)
 }
 
 struct State;

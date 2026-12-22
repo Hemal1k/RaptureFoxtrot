@@ -1,11 +1,14 @@
 # A release published on GitHub gets its downloads here: they are built from the source of its tag and attached to it.
-# Run by hand (Actions → Release → Run workflow) it only builds them, as an artifact to try out.
+# Run by hand (Actions → Release → Run workflow) or on a push to a branch named linux-* it only builds them, as artifacts
+# to try out.
 name: Release
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+  push:
+    branches: ['linux-*']
 
 # nothing by default; the job that attaches the downloads gets write access to the releases only
 permissions: {}
@@ -13,7 +16,7 @@ permissions: {}
 jobs:
   build:
     permissions:
-      contents: write
+      contents: read
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -60,19 +63,87 @@ jobs:
         shell: pwsh
         run: ./release.ps1
 
-      - name: Checksums
-        shell: pwsh
-        run: Get-ChildItem releases -File -Filter *.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content releases/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: RaptureFoxtrot-Windows
+          path: releases/RaptureFoxtrot-Setup.exe
+
+  # the Linux packages: .deb, .rpm and Arch from one nFPM description (linux/nfpm.yaml), and a tar.gz with the ready
+  # programs and install.sh for any other distribution. Built on Ubuntu 24.04 (GTK 4.14, glibc 2.39): it runs on
+  # Ubuntu 24.04+, Debian 13+, Fedora 40+, Arch and newer.
+  linux:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - name: GTK 4
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev pkg-config
+
+      - name: Rust
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+
+      - name: Test
+        run: cargo test --locked -p foxtrot-core -p foxtrot-daemon -p foxtrot-gui -p foxtrot-cli
+
+      - name: Build
+        run: cargo build --release --locked -p foxtrot-daemon -p foxtrot-cli -p foxtrot-gui
+
+      # nFPM 2.49.2 from its author's GitHub release, used only when its SHA256 matches
+      - name: nFPM
+        run: |
+          curl -sSLo nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz
+          echo '494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  nfpm.tar.gz' | sha256sum -c -
+          tar -xzf nfpm.tar.gz nfpm
+
+      - name: Packages
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          export VERSION
+          mkdir -p releases
+          ./nfpm package -f linux/nfpm.yaml -p deb -t "releases/rapture-foxtrot_${VERSION}_amd64.deb"
+          ./nfpm package -f linux/nfpm.yaml -p rpm -t "releases/rapture-foxtrot-${VERSION}-1.x86_64.rpm"
+          ./nfpm package -f linux/nfpm.yaml -p archlinux -t "releases/rapture-foxtrot-${VERSION}-1-x86_64.pkg.tar.zst"
+          dir="rapture-foxtrot-${VERSION}-linux-x86_64"
+          mkdir -p "$dir/bin" "$dir/linux" "$dir/assets"
+          install -m 755 target/release/foxtrot target/release/foxtrotd target/release/foxtrot-gui "$dir/bin/"
+          install -m 755 install.sh "$dir/"
+          cp linux/70-rapture-foxtrot.rules linux/io.github.hemal1k.RaptureFoxtrot.desktop "$dir/linux/"
+          cp assets/icon-16.png assets/icon-24.png assets/icon-32.png assets/icon-48.png assets/icon-64.png assets/icon-128.png assets/icon-256.png "$dir/assets/"
+          cp LICENSE README.md "$dir/"
+          tar -czf "releases/$dir.tar.gz" "$dir"
+          ls -l releases
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: RaptureFoxtrot
+          name: RaptureFoxtrot-Linux
           path: releases/*
 
+  # one SHA256SUMS.txt for all downloads, then everything goes to the release
+  attach:
+    needs: [build, linux]
+    if: github.event_name == 'release'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: releases
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: releases
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
       - name: Attach to the release
-        if: github.event_name == 'release'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$env:TAG" releases/RaptureFoxtrot-Setup.exe releases/SHA256SUMS.txt --clobber --repo "${{ github.repository }}"
+        run: gh release upload "$TAG" releases/* --clobber --repo "${{ github.repository }}"

@@ -4,9 +4,12 @@
 //! not have is only logged, the keyboard keeps working.
 //!
 //! * Program in front: Wayland tells no program about other windows. KWin
-//!   runs small scripts of the user, so one reports the active window here.
-//! * Shortcut: KDE's KGlobalAccel (shown and changeable in System Settings).
-//! * Idle time: the `ext-idle-notify-v1` protocol (`crate::idle`).
+//!   runs small scripts of the user, so one reports the active window here;
+//!   X11, Hyprland and Sway are followed by `crate::wm`.
+//! * Shortcut: KDE's KGlobalAccel (shown and changeable in System Settings),
+//!   elsewhere the desktop portal's GlobalShortcuts (`crate::portal`).
+//! * Idle time: the `ext-idle-notify-v1` protocol (`crate::idle`), else X11 or
+//!   GNOME's Mutter (`crate::wm`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -122,22 +125,43 @@ fn program_name(exe: Option<&Path>, args: &[String]) -> Option<String> {
     name
 }
 
+/// A window came to the front (pid 0 = none).
+pub fn report_active(pid: i32) {
+    windows().active = if pid > 0 { program_of(pid) } else { None };
+}
+
+pub fn report_opened(id: String, pid: i32) {
+    if let Some(name) = program_of(pid) {
+        windows().open.insert(id, name);
+    }
+}
+
+pub fn report_closed(id: &str) {
+    windows().open.remove(id);
+}
+
+/// All windows at once (window id, process).
+pub fn report_all(all: Vec<(String, i32)>) {
+    let open: BTreeMap<String, String> = all
+        .into_iter()
+        .filter_map(|(id, pid)| Some((id, program_of(pid)?)))
+        .collect();
+    windows().open = open;
+}
+
 /// What the KWin script calls.
 struct Reports;
 
 #[interface(name = "io.github.hemal1k.RaptureFoxtrot.Daemon")]
 impl Reports {
-    /// A window came to the front (pid 0 = none).
     fn activated(&self, pid: i32) {
-        windows().active = if pid > 0 { program_of(pid) } else { None };
+        report_active(pid);
     }
     fn opened(&self, id: String, pid: i32) {
-        if let Some(name) = program_of(pid) {
-            windows().open.insert(id, name);
-        }
+        report_opened(id, pid);
     }
     fn closed(&self, id: String) {
-        windows().open.remove(&id);
+        report_closed(&id);
     }
 }
 
@@ -180,13 +204,25 @@ fn load_kwin_script(bus: &Connection) -> Result<()> {
 
 // ---- lock and monitors ---------------------------------------------------
 
+/// The screen lock: `org.freedesktop.ScreenSaver` (KDE and most desktops),
+/// GNOME's own `org.gnome.ScreenSaver` where the first is missing.
 fn watch_lock(bus: &Connection) -> Result<()> {
-    let p = Proxy::new(
+    let freedesktop = Proxy::new(
         bus,
         "org.freedesktop.ScreenSaver",
         "/ScreenSaver",
         "org.freedesktop.ScreenSaver",
     )?;
+    let p = if freedesktop.call::<_, _, bool>("GetActive", &()).is_ok() {
+        freedesktop
+    } else {
+        Proxy::new(
+            bus,
+            "org.gnome.ScreenSaver",
+            "/org/gnome/ScreenSaver",
+            "org.gnome.ScreenSaver",
+        )?
+    };
     let signals = p.receive_signal("ActiveChanged")?;
     let now: bool = p.call("GetActive", &())?;
     lights::LOCKED.store(now, Ordering::Relaxed);
@@ -367,6 +403,11 @@ const HOTKEY: i32 = 0x1000_0000 | 0x0100_003B;
 static HOTKEY_ON: AtomicBool = AtomicBool::new(false);
 static BUS: OnceLock<Connection> = OnceLock::new();
 
+/// The session bus of the service, once it is connected.
+pub fn bus() -> Option<&'static Connection> {
+    BUS.get()
+}
+
 fn action() -> Vec<&'static str> {
     vec![APP, "backlight", TITLE, "Keyboard backlight on / off"]
 }
@@ -457,8 +498,13 @@ pub fn start(control: Arc<Control>) {
         }
     };
     let _ = BUS.set(bus.clone());
-    let b = bus.clone();
-    thread("window list", move || load_kwin_script(&b));
+    match crate::wm::desktop() {
+        Some(desktop) => thread("window list", move || crate::wm::run(desktop)),
+        None => {
+            let b = bus.clone();
+            thread("window list", move || load_kwin_script(&b));
+        }
+    }
     let b = bus.clone();
     thread("screen lock", move || watch_lock(&b));
     let b = bus.clone();
@@ -466,7 +512,16 @@ pub fn start(control: Arc<Control>) {
     thread("theme", move || watch_theme(&b, &c));
     let _ = CONTROL.set(Arc::clone(&control));
     set_notifications(control.settings().flash_notifications);
-    thread("shortcut", move || watch_hotkey(&bus, &control));
+    thread("shortcut", move || {
+        watch_hotkey(&bus, &control).or_else(|kde| {
+            tracing::info!("no KGlobalAccel ({kde:#}); trying the desktop portal");
+            crate::portal::run(&bus, action()[3], || {
+                if HOTKEY_ON.load(Ordering::Relaxed) {
+                    control.toggle_backlight();
+                }
+            })
+        })
+    });
 }
 
 /// Before the process ends: KWin forgets the script.
