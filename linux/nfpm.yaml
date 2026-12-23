@@ -1,5 +1,5 @@
 # The Linux packages (.deb, .rpm, Arch .pkg.tar.zst) from one description, built by nFPM in the release workflow:
-#   VERSION=2.5.0 nfpm package -f linux/nfpm.yaml -p deb -t releases/
+#   VERSION=2.6.0 nfpm package -f linux/nfpm.yaml -p deb -t releases/
 # Paths are from the repository root; the programs come from target/release (cargo build --release).
 name: rapture-foxtrot
 arch: amd64
